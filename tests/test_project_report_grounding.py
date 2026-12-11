@@ -119,11 +119,13 @@ def test_workspace_b_ui_project_report_grounding_flow() -> None:
     ingest_btn = next(b for b in at.button if b.key == "s1_ingest_report_btn")
     ingest_btn.click().run()
     assert not at.exception
+    assert not at.error, f"Unexpected UI error: {[e.value for e in at.error]}"
 
     # Generate all draft sections from the project report
     gen_all_btn = next(b for b in at.button if b.key == "s1_gen_all_from_report_btn")
     gen_all_btn.click().run()
     assert not at.exception
+    assert not at.error, f"Unexpected UI error: {[e.value for e in at.error]}"
 
     proj = at.session_state["projects"][at.session_state["active_project_id"]]
     assert proj.problem_statement.problem_definition != ""

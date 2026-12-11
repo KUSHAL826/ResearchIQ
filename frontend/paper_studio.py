@@ -71,6 +71,11 @@ def render_paper_studio(
     assets_cache: dict[str, bytes],
 ) -> None:
     """Render Workspace B in a Three-Panel guided layout (Left Journey | Center Studio | Right Live Word Doc & Evidence)."""
+    pending_sync = st.session_state.pop("_pending_studio_sync", None)
+    if isinstance(pending_sync, dict):
+        for wkey, wval in pending_sync.items():
+            st.session_state[wkey] = wval
+
     render_project_status_bar(project, last_autosave_ts=st.session_state.get("last_autosave_ts", ""))
     llm_client = get_llm_client(st.session_state.get("gemini_api_key"))
 
@@ -302,12 +307,13 @@ def _render_live_word_panel(project: ResearchProject, assets_cache: dict[str, by
 
 
 def _sync_manuscript_editor_keys(project: ResearchProject, updated_sections: list[str]) -> None:
-    """Keep live Word inline editor and Stage 10 editor keys synchronized with updated sections."""
+    """Defer live Word inline editor and Stage 10 editor key updates until before next widget instantiation."""
+    pending = st.session_state.setdefault("_pending_studio_sync", {})
     for sec_name in updated_sections:
         sec_obj = project.manuscript_sections.get(sec_name)
         if sec_obj is not None:
-            st.session_state[f"rp_docx_inline_{sec_name}"] = sec_obj.content
-            st.session_state[f"s10_editor_{sec_name}"] = sec_obj.content
+            pending[f"rp_docx_inline_{sec_name}"] = sec_obj.content
+            pending[f"s10_editor_{sec_name}"] = sec_obj.content
 
 
 def _mark_stage_done(project: ResearchProject, stage_id: str) -> None:
@@ -327,6 +333,12 @@ def _stage_1_idea(
     llm_client: GeminiClient,
     assets_cache: dict[str, bytes],
 ) -> None:
+    # Apply any deferred Stage 1 widget updates BEFORE widgets with those keys are instantiated
+    pending_s1 = st.session_state.pop("_pending_s1_sync", None)
+    if isinstance(pending_s1, dict):
+        for wkey, wval in pending_s1.items():
+            st.session_state[wkey] = wval
+
     st.markdown("### Stage 1 — Project Report Grounding & Title Assistant")
     st.caption("Upload your project report/details so every generated section stays grounded to your actual work and is rewritten in original academic prose (low plagiarism).")
 
@@ -366,9 +378,10 @@ def _stage_1_idea(
                             vector_store=vector_store,
                             llm_client=llm_client,
                         )
-                        st.session_state["s1_proj_report_text"] = project.project_report_text
+                        pending_sync: dict[str, str] = {"s1_proj_report_text": project.project_report_text}
                         if project.original_title_input:
-                            st.session_state["s1_user_title_input"] = project.original_title_input
+                            pending_sync["s1_user_title_input"] = project.original_title_input
+                        st.session_state["_pending_s1_sync"] = pending_sync
                         st.success(f"Loaded '{project.project_report_filename}' ({len(project.project_report_chunks)} indexed chunks).")
                         st.rerun()
                     except Exception as exc:
