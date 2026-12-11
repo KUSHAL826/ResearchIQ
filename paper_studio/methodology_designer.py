@@ -60,12 +60,18 @@ def generate_methodology_design(
         except Exception:
             pass
 
+    hl = project.project_report_highlights or {}
+    report_meth = hl.get("methodology") or ""
+    report_ds = hl.get("datasets") or ""
     return MethodologyDesign(
         research_design="Comparative empirical research design combining controlled baseline benchmarking with component ablation.",
         proposed_architecture=(
-            f"Modular pipeline for {project.selected_topic or project.title}: "
-            "1) Schema-validated ingestion & preprocessing, 2) Representation encoder, "
-            "3) Core task reasoning/prediction module, 4) Quantitative evaluator."
+            report_meth
+            or (
+                f"Modular pipeline for {project.selected_topic or project.title}: "
+                "1) Schema-validated ingestion & preprocessing, 2) Representation encoder, "
+                "3) Core task reasoning/prediction module, 4) Quantitative evaluator."
+            )
         ),
         data_flow_description="Input records pass through deterministic normalization and stratified train/val/test splitting prior to model training and metric logging.",
         algorithms=[
@@ -74,7 +80,7 @@ def generate_methodology_design(
             {"name": "Ablation Comparator", "role": "Isolates each module contribution", "complexity": "O(K * E)"},
         ],
         mathematical_models="Objective: minimize L_total = L_task(y, y_hat) + lambda * R(theta) subject to validation constraints.",
-        dataset_requirements="Reproducible public or curated domain dataset with explicit train/validation/test splits and clear label schema.",
+        dataset_requirements=report_ds or "Reproducible public or curated domain dataset with explicit train/validation/test splits and clear label schema.",
         evaluation_methods=["Accuracy", "Macro F1-Score", "Precision / Recall", "Runtime (ms/sample)", "Ablation Delta"],
         mermaid_architecture=DEFAULT_ARCH_MERMAID,
         mermaid_workflow=DEFAULT_WORKFLOW_MERMAID,

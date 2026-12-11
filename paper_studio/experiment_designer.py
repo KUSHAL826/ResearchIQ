@@ -35,17 +35,23 @@ def generate_experiment_design(
         except Exception:
             pass
 
+    hl = project.project_report_highlights or {}
+    ds_note = hl.get("datasets") or ""
+    configs = [
+        {"parameter": "Random Seeds", "values": "42, 123, 456", "notes": "Report mean +/- std across 3 runs"},
+        {"parameter": "Train/Val/Test Split", "values": "70% / 15% / 15%", "notes": "Stratified & leakage-free"},
+        {"parameter": "Learning Rate / Regularization", "values": "Tuned on validation split only", "notes": "No test leakage"},
+    ]
+    if ds_note:
+        configs.insert(0, {"parameter": "Project Dataset", "values": ds_note[:140], "notes": "Grounded from user project report"})
+
     return ExperimentDesign(
         baselines=[
             {"name": "Simple Heuristic / Majority Baseline", "type": "Lower Bound", "rationale": "Establishes task floor"},
             {"name": "Standard Classical Baseline", "type": "Traditional ML", "rationale": "Tests non-deep representation value"},
             {"name": "Published SOTA Reference", "type": "Literature Baseline", "rationale": "Benchmarks against prior work"},
         ],
-        configurations=[
-            {"parameter": "Random Seeds", "values": "42, 123, 456", "notes": "Report mean +/- std across 3 runs"},
-            {"parameter": "Train/Val/Test Split", "values": "70% / 15% / 15%", "notes": "Stratified & leakage-free"},
-            {"parameter": "Learning Rate / Regularization", "values": "Tuned on validation split only", "notes": "No test leakage"},
-        ],
+        configurations=configs,
         evaluation_metrics=["Accuracy", "Precision", "Recall", "F1-Score", "Runtime (s)"],
         ablation_plan=[
             {"variant": "Full Proposed Model", "removed_or_changed": "None", "hypothesis": "Best overall metric balance"},

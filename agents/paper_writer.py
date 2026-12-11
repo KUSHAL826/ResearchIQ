@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from agents.master_orchestrator import build_approved_context_summary
-from agents.prompts import SECTION_WRITING_GUIDANCE, SYSTEM_RESEARCH_ARCHITECT
+from agents.prompts import LOW_PLAGIARISM_INSTRUCTION, SECTION_WRITING_GUIDANCE, SYSTEM_RESEARCH_ARCHITECT
 from core.llm_client import GeminiClient
 from core.schemas import ResearchProject
 
@@ -89,7 +89,8 @@ def draft_manuscript_section(
             f"EXPERIMENT DESIGN:\nMetrics={project.experiment_design.evaluation_metrics}\n"
             f"VERIFIED EXPERIMENTAL RESULTS (NEVER INVENT NUMBERS):\n{metrics_block or 'None uploaded yet'}\n\n"
             f"RETRIEVED LITERATURE EVIDENCE:\n{evidence_block}\n\n"
-            f"Return clean academic prose in markdown without inventing any statistics or citations."
+            f"{LOW_PLAGIARISM_INSTRUCTION}\n"
+            f"Return clean academic prose in markdown written in your own words without inventing statistics or citations."
         )
         try:
             return llm_client.generate_text(prompt, system_instruction=SYSTEM_RESEARCH_ARCHITECT, temperature=0.25)
@@ -119,7 +120,8 @@ def improve_or_rewrite_section(
             "add_evidence": "Integrate relevant supporting evidence from the retrieved passages below with explicit source attributions.",
         }.get(action, "Refine this academic text.")
         prompt = (
-            f"Section: {section_name}\nAction: {verb}\nAdditional note: {custom_note or 'None'}\n\n"
+            f"Section: {section_name}\nAction: {verb}\nAdditional note: {custom_note or 'None'}\n"
+            f"{LOW_PLAGIARISM_INSTRUCTION}\n\n"
             f"CURRENT TEXT:\n{current_text}\n\n"
             f"RETRIEVED EVIDENCE:\n{evidence_block or 'None'}"
         )
@@ -144,16 +146,19 @@ def _offline_section_draft(
     retrieved_evidence: list[dict[str, Any]],
 ) -> str:
     title = project.selected_topic or project.title
+    hl = project.project_report_highlights or {}
     if section_name == "Abstract":
         return (
             f"This study investigates {title} within the {project.domain} domain. "
-            f"{project.problem_statement.problem_definition or 'We address key methodological limitations identified in current literature.'} "
-            f"Building on {len(project.research_gaps)} identified research gap(s), we design a structured methodology "
-            f"evaluated using {', '.join(project.experiment_design.evaluation_metrics) or 'standard quantitative benchmarks'}."
-        )
+            f"{project.problem_statement.problem_definition or hl.get('problem') or 'We address key methodological limitations identified in current literature.'} "
+            f"{hl.get('methodology') or ''} "
+            f"Building on {len(project.research_gaps)} identified research gap(s), we evaluate the approach using "
+            f"{', '.join(project.experiment_design.evaluation_metrics) or 'standard quantitative benchmarks'}."
+        ).strip()
     if section_name == "Introduction":
         objs = "\n".join(f"- {o}" for o in project.problem_statement.objectives) or "- Objective 1: Formulate and validate the proposed framework."
-        return f"### Context & Motivation\n{project.problem_statement.motivation or project.problem_statement.problem_definition or title}\n\n### Objectives\n{objs}"
+        motiv = project.problem_statement.motivation or project.project_report_summary or project.problem_statement.problem_definition or title
+        return f"### Context & Motivation\n{motiv}\n\n### Objectives\n{objs}"
     if section_name == "Literature Review":
         works = [w for w in project.discovered_works if not w.is_duplicate and w.screening_status == "included"] or project.discovered_works[:5]
         lines = [f"- **{w.title}** ({w.year or 'n.d.'}): {w.extracted_contribution or w.abstract[:180]}" for w in works[:8]]
@@ -164,14 +169,15 @@ def _offline_section_draft(
     if section_name == "Objectives":
         return "\n".join(f"{i + 1}. {o}" for i, o in enumerate(project.problem_statement.objectives)) or "Define objectives in Stage 2."
     if section_name == "Proposed Methodology":
-        return project.methodology.proposed_architecture or project.methodology.research_design or "Complete Stage 6 to generate architecture details."
+        return project.methodology.proposed_architecture or hl.get("methodology") or project.methodology.research_design or "Complete Stage 6 to generate architecture details."
     if section_name == "Implementation":
-        return project.implementation.documentation_notes or "Complete Stage 7 to document implementation modules."
+        return project.implementation.documentation_notes or hl.get("tools_stack") or "Complete Stage 7 to document implementation modules."
     if section_name == "Experimental Setup":
         metrics = ", ".join(project.experiment_design.evaluation_metrics) or "Pending metric selection"
-        return f"**Evaluation Metrics:** {metrics}\n\n**Baselines:** {len(project.experiment_design.baselines)} configured."
+        ds_note = f"\n\n**Datasets:** {hl.get('datasets')}" if hl.get("datasets") else ""
+        return f"**Evaluation Metrics:** {metrics}\n\n**Baselines:** {len(project.experiment_design.baselines)} configured.{ds_note}"
     if section_name == "Results and Discussion":
-        return metrics_block or project.experiment_results.discussion_notes or "Upload CSV/Excel experimental results in Stage 9 to generate verified result analysis."
+        return metrics_block or project.experiment_results.discussion_notes or hl.get("results") or "Upload CSV/Excel experimental results in Stage 9 to generate verified result analysis."
     if section_name == "Conclusion":
         return f"This work presented {title}. Future validation should address the documented limitations and extend cross-dataset benchmarks."
     if section_name == "Future Scope":

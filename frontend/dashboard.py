@@ -256,7 +256,7 @@ def render_dashboard(
                         projects[restored.project_id] = restored
                         assets_cache[restored.project_id] = restored_assets
                         vs = SessionVectorStore(restored.project_id)
-                        chunks = [c for p in restored.parsed_papers for c in p.chunks]
+                        chunks = [c for p in restored.parsed_papers for c in p.chunks] + list(restored.project_report_chunks)
                         llm = get_llm_client(st.session_state.get("gemini_api_key"))
                         vs.build_from_chunks(chunks, llm_client=llm)
                         vector_stores[restored.project_id] = vs

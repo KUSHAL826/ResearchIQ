@@ -36,6 +36,10 @@ from paper_studio.live_docx_builder import (
 )
 from paper_studio.manuscript_manager import compute_manuscript_completion, compute_manuscript_health
 from paper_studio.methodology_designer import generate_methodology_design
+from paper_studio.project_report_ingestor import (
+    generate_all_sections_from_report,
+    ingest_project_report,
+)
 from paper_studio.proposal_builder import generate_research_proposal
 from paper_studio.publisher_exporter import (
     assess_paper_readiness,
@@ -150,7 +154,7 @@ def render_paper_studio(
     with center_col:
         with st.container(border=True):
             if stage_num == 1:
-                _stage_1_idea(project, llm_client, assets_cache)
+                _stage_1_idea(project, vector_store, llm_client, assets_cache)
             elif stage_num == 2:
                 _stage_2_problem(project, llm_client, assets_cache)
             elif stage_num == 3:
@@ -319,11 +323,101 @@ def _mark_stage_done(project: ResearchProject, stage_id: str) -> None:
 
 def _stage_1_idea(
     project: ResearchProject,
+    vector_store: SessionVectorStore,
     llm_client: GeminiClient,
     assets_cache: dict[str, bytes],
 ) -> None:
-    st.markdown("### Stage 1 — Paper Title Assistant & Research Idea")
-    st.caption("Step 1: Enter your working title. RESEARCHIQ checks whether it can be strengthened and lets you choose an improved title or retain your exact original title.")
+    st.markdown("### Stage 1 — Project Report Grounding & Title Assistant")
+    st.caption("Upload your project report/details so every generated section stays grounded to your actual work and is rewritten in original academic prose (low plagiarism).")
+
+    # 0. Project Report / Synopsis Uploader to ground all subsequent stages
+    with st.container(border=True):
+        st.markdown("#### Your Project Report / Project Details (Optional — Grounds All Next Sections)")
+        rc1, rc2 = st.columns([1.2, 1.5])
+        with rc1:
+            rep_file = st.file_uploader(
+                "Upload Project Report (.pdf, .docx, .txt, .md)",
+                type=["pdf", "docx", "txt", "md"],
+                key="s1_proj_report_file",
+            )
+        with rc2:
+            rep_paste = st.text_area(
+                "Or Paste Project Details / Abstract / Architecture / Results",
+                value=project.project_report_text,
+                height=115,
+                placeholder="Paste your project synopsis, problem, architecture, tools, datasets, and findings...",
+                key="s1_proj_report_text",
+            )
+
+        ba1, ba2 = st.columns(2)
+        with ba1:
+            if st.button("Load & Ground Project Report", type="primary", use_container_width=True, key="s1_ingest_report_btn"):
+                if rep_file is None and not rep_paste.strip():
+                    st.warning("Upload a project report file or paste your project details first.")
+                else:
+                    try:
+                        raw_b = rep_file.getvalue() if rep_file is not None else None
+                        fname = rep_file.name if rep_file is not None else "Pasted Project Details"
+                        hl = ingest_project_report(
+                            project=project,
+                            raw_bytes=raw_b,
+                            filename=fname,
+                            pasted_text=rep_paste,
+                            vector_store=vector_store,
+                            llm_client=llm_client,
+                        )
+                        st.session_state["s1_proj_report_text"] = project.project_report_text
+                        if project.original_title_input:
+                            st.session_state["s1_user_title_input"] = project.original_title_input
+                        st.success(f"Loaded '{project.project_report_filename}' ({len(project.project_report_chunks)} indexed chunks).")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not read project report: {exc}")
+        with ba2:
+            if st.button(
+                "Generate All Draft Sections (Stages 2–10) from Report",
+                use_container_width=True,
+                disabled=not bool(project.project_report_text.strip()),
+                key="s1_gen_all_from_report_btn",
+            ):
+                updated_all = generate_all_sections_from_report(
+                    project=project,
+                    vector_store=vector_store,
+                    llm_client=llm_client,
+                    assets_cache=assets_cache,
+                )
+                # Sync all studio widget keys so downstream stages display generated drafts immediately
+                st.session_state["s2_prob_def"] = project.problem_statement.problem_definition
+                st.session_state["s2_motiv"] = project.problem_statement.motivation
+                st.session_state["s2_objs"] = "\n".join(project.problem_statement.objectives)
+                st.session_state["s2_rqs"] = "\n".join(project.problem_statement.research_questions)
+                st.session_state["s2_hyps"] = "\n".join(project.problem_statement.hypotheses)
+                st.session_state["s5_title"] = project.proposal.title
+                st.session_state["s5_bg"] = project.proposal.background
+                st.session_state["s5_meth"] = project.proposal.methodology_summary
+                st.session_state["s5_scope"] = project.proposal.scope
+                st.session_state["s6_arch"] = project.methodology.proposed_architecture
+                st.session_state["s6_math"] = project.methodology.mathematical_models
+                st.session_state["s6_m_arch"] = project.methodology.mermaid_architecture
+                st.session_state["s6_m_wf"] = project.methodology.mermaid_workflow
+                st.session_state["s6_m_pipe"] = project.methodology.mermaid_data_pipeline
+                st.session_state["s7_code"] = project.implementation.starter_code
+                st.session_state["s7_notes"] = project.implementation.documentation_notes
+                st.session_state["s8_metrics"] = ", ".join(project.experiment_design.evaluation_metrics)
+                _sync_manuscript_editor_keys(project, updated_all)
+                st.success(
+                    f"Generated grounded drafts for {len(updated_all)} section(s) in original phrasing. "
+                    "Review, edit, and Approve each stage into your Word document."
+                )
+                st.rerun()
+
+        if project.project_report_text.strip():
+            with st.expander(f"Loaded Project Report Grounding: {project.project_report_filename}", expanded=False):
+                st.write(f"**Summary:** {project.project_report_summary}")
+                hl = project.project_report_highlights or {}
+                for lbl, key in [("Problem", "problem"), ("Methodology", "methodology"), ("Tools/Stack", "tools_stack"), ("Datasets", "datasets"), ("Results", "results")]:
+                    if hl.get(key):
+                        st.caption(f"**{lbl}:** {hl[key]}")
 
     c1, c2 = st.columns(2)
     with c1:

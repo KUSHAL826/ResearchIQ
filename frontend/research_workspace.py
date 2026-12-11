@@ -156,8 +156,8 @@ def _render_feature_1_paper_intelligence(
             except Exception as exc:
                 st.error(f"Failed to process '{uf.name}': {exc}")
 
-        if project.parsed_papers:
-            all_chunks = [c for p in project.parsed_papers for c in p.chunks]
+        if project.parsed_papers or project.project_report_chunks:
+            all_chunks = [c for p in project.parsed_papers for c in p.chunks] + list(project.project_report_chunks)
             count, emb_mode = vector_store.build_from_chunks(all_chunks, llm_client=llm_client)
             _stage_cb("Embeddings generated")
             st.toast(f"Indexed {count} chunks into temporary FAISS ({emb_mode}).")

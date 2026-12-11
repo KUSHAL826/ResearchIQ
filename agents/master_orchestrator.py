@@ -40,6 +40,18 @@ def build_approved_context_summary(project: ResearchProject) -> str:
         f"Primary Domain: {project.domain}",
         f"Selected Topic: {project.selected_topic or 'Not yet selected'}",
     ]
+    if project.project_report_text.strip():
+        lines.append(
+            f"[USER PROJECT REPORT ({project.project_report_filename or 'Pasted Synopsis'})]: "
+            + (project.project_report_summary or project.project_report_text[:1200])
+        )
+        if project.project_report_highlights:
+            hl = project.project_report_highlights
+            for k in ("problem", "methodology", "tools_stack", "datasets", "results"):
+                val = hl.get(k)
+                if val:
+                    lines.append(f"[PROJECT REPORT {k.upper()}]: {val}")
+        lines.append(f"[PROJECT REPORT EXCERPT]: {project.project_report_text[:3500]}")
     if project.problem_statement.approved:
         lines.append(f"[APPROVED Problem Statement]: {project.problem_statement.problem_definition}")
         if project.problem_statement.objectives:

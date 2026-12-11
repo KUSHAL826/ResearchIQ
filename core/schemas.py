@@ -556,6 +556,11 @@ class ResearchProject(BaseModel):
     consistency_report: ConsistencyReport | None = None
 
     # Studio stage artifacts
+    project_report_filename: str = ""
+    project_report_text: str = ""
+    project_report_summary: str = ""
+    project_report_highlights: dict[str, Any] = Field(default_factory=dict)
+    project_report_chunks: list[DocumentChunk] = Field(default_factory=list)
     original_title_input: str = ""
     title_critique: str = ""
     improved_title_suggestions: list[str] = Field(default_factory=list)

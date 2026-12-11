@@ -127,7 +127,7 @@ def render_sidebar(
                         projects[restored.project_id] = restored
                         assets_cache[restored.project_id] = restored_assets
                         vs = SessionVectorStore(restored.project_id)
-                        all_chunks = [c for p in restored.parsed_papers for c in p.chunks]
+                        all_chunks = [c for p in restored.parsed_papers for c in p.chunks] + list(restored.project_report_chunks)
                         llm = get_llm_client(st.session_state.get("gemini_api_key"))
                         vs.build_from_chunks(all_chunks, llm_client=llm)
                         vector_stores[restored.project_id] = vs

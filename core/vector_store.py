@@ -6,10 +6,14 @@ import hashlib
 import logging
 import math
 import re
-from typing import Tuple
+from typing import Any, Tuple
 
-import faiss
 import numpy as np
+
+try:
+    import faiss  # type: ignore
+except Exception:  # pragma: no cover - fallback when native DLL is blocked by OS policy
+    faiss = None
 
 from core.llm_client import GeminiClient
 from core.schemas import DocumentChunk
@@ -22,7 +26,8 @@ class SessionVectorStore:
 
     def __init__(self, project_id: str):
         self.project_id = project_id
-        self.index: faiss.IndexFlatIP | None = None
+        self.index: Any = None
+        self._matrix: np.ndarray | None = None
         self.chunks: list[DocumentChunk] = []
         self.embedding_mode: str = "uninitialized"  # "gemini" | "lexical_fallback" | "empty"
         self.dimension: int = 0
@@ -65,6 +70,7 @@ class SessionVectorStore:
         self.chunks = [c for c in chunks if c.text and c.text.strip()]
         if not self.chunks:
             self.index = None
+            self._matrix = None
             self.embedding_mode = "empty"
             self.dimension = 0
             self.last_status_note = "No indexable text chunks."
@@ -94,8 +100,12 @@ class SessionVectorStore:
                 self.last_status_note = "Indexed with local lexical vector fallback."
 
         self.dimension = int(vectors_np.shape[1])
-        self.index = faiss.IndexFlatIP(self.dimension)
-        self.index.add(vectors_np)
+        self._matrix = vectors_np
+        if faiss is not None:
+            self.index = faiss.IndexFlatIP(self.dimension)
+            self.index.add(vectors_np)
+        else:
+            self.index = None
         return len(self.chunks), self.embedding_mode
 
     def search(
@@ -106,7 +116,7 @@ class SessionVectorStore:
         paper_id_filter: str | None = None,
     ) -> list[tuple[DocumentChunk, float]]:
         """Semantic similarity search returning chunks with cosine scores and optional paper filtering."""
-        if not self.index or not self.chunks or not query or not query.strip():
+        if (self.index is None and self._matrix is None) or not self.chunks or not query or not query.strip():
             return []
 
         q_vec: np.ndarray | None = None
@@ -124,9 +134,18 @@ class SessionVectorStore:
             q_vec = self._lexical_embed([query], dim=self.dimension)
 
         search_k = min(len(self.chunks), max(top_k * 4, 15) if paper_id_filter else top_k)
-        scores, indices = self.index.search(q_vec, search_k)
+        if self.index is not None:
+            scores, indices = self.index.search(q_vec, search_k)
+            top_scores = scores[0]
+            top_indices = indices[0]
+        else:
+            assert self._matrix is not None
+            sims = (self._matrix @ q_vec[0]).astype("float32")
+            top_indices = np.argsort(-sims)[:search_k]
+            top_scores = sims[top_indices]
+
         results: list[tuple[DocumentChunk, float]] = []
-        for idx, score in zip(indices[0], scores[0]):
+        for idx, score in zip(top_indices, top_scores):
             if idx < 0 or idx >= len(self.chunks):
                 continue
             chunk = self.chunks[idx]

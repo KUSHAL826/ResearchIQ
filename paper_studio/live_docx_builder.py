@@ -174,6 +174,9 @@ def sync_stage_to_word_doc(
         if ed.configurations:
             cfg_lines = "\n".join(f"- {c.get('parameter', '')}: {c.get('values', '')} ({c.get('notes', '')})" for c in ed.configurations)
             exp_parts.append(f"Configurations\n{cfg_lines}")
+        ds_hl = (project.project_report_highlights or {}).get("datasets")
+        if ds_hl and ds_hl[:40] not in "\n".join(exp_parts):
+            exp_parts.append(f"Datasets\n{ds_hl}")
         if ed.ablation_plan:
             abl_lines = "\n".join(f"- {a.get('variant', '')}: {a.get('removed_or_changed', '')} — {a.get('hypothesis', '')}" for a in ed.ablation_plan)
             exp_parts.append(f"Ablation Plan\n{abl_lines}")

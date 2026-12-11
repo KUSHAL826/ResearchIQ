@@ -156,14 +156,22 @@ def generate_problem_statement(
         None,
     )
     seed_rqs = matching_idea.research_questions if matching_idea else []
+    report_ctx = ""
+    if project.project_report_text.strip():
+        report_ctx = (
+            f"\nUSER PROJECT REPORT SUMMARY: {project.project_report_summary}\n"
+            f"PROJECT REPORT DETAILS: {project.project_report_text[:3000]}\n"
+        )
 
     if llm_client and llm_client.is_configured:
         prompt = (
-            f"Formulate a complete Stage 2 ProblemStatementData strictly tailored to this research topic:\n"
+            f"Formulate a complete Stage 2 ProblemStatementData strictly tailored to this research topic and project report:\n"
             f"Topic: {clean_topic}\nPrimary Domain: {project.domain}\n"
             f"Secondary Domains: {', '.join(project.secondary_domains) or 'None'}\n"
             f"Existing Seed Research Questions: {seed_rqs or 'None'}\n"
             f"Session Gaps:\n{gap_ctx or 'None uploaded yet'}\n"
+            f"{report_ctx}"
+            f"Write in fresh original academic wording (low plagiarism). "
             f"Include topic-specific problem_definition, motivation, 3-4 measurable objectives, scope_in, scope_out, "
             f"3 research_questions, and 2 testable hypotheses. Keep approved=False so the student can review and approve."
         )
@@ -189,22 +197,36 @@ def generate_problem_statement(
         f"RQ2: How effectively can a structured {project.domain} model improve accuracy and adaptability for {clean_topic}?",
         f"RQ3: What latency, reliability, and generalization trade-offs arise during {clean_topic} deployment?",
     ]
+    hl = project.project_report_highlights or {}
+    report_prob = hl.get("problem") or ""
+    report_objs = hl.get("objectives") or []
     return ProblemStatementData(
         problem_definition=(
-            f"Existing solutions for '{clean_topic}' within {domain_ctx} struggle with dynamic real-world variability, "
-            f"limited cross-scenario generalization, and insufficient component-level validation.{gap_note} "
-            f"Consequently, there is a need for a reliable, empirically benchmarked framework tailored to {clean_topic}."
+            report_prob
+            or (
+                f"Existing solutions for '{clean_topic}' within {domain_ctx} struggle with dynamic real-world variability, "
+                f"limited cross-scenario generalization, and insufficient component-level validation.{gap_note} "
+                f"Consequently, there is a need for a reliable, empirically benchmarked framework tailored to {clean_topic}."
+            )
         ),
         motivation=(
-            f"Advancing '{clean_topic}' is critical to achieving safe, accurate, and reproducible performance "
-            f"under realistic {domain_ctx} operating conditions."
+            project.project_report_summary[:280]
+            if project.project_report_summary
+            else (
+                f"Advancing '{clean_topic}' is critical to achieving safe, accurate, and reproducible performance "
+                f"under realistic {domain_ctx} operating conditions."
+            )
         ),
-        objectives=[
-            f"O1: Formulate and benchmark existing baseline approaches for {clean_topic} to quantify failure modes.",
-            f"O2: Design and implement a modular {project.domain} architecture tailored to {clean_topic}.",
-            f"O3: Evaluate the proposed system against baselines using quantitative accuracy, robustness, and efficiency metrics.",
-            f"O4: Conduct ablation studies to isolate the contribution of each module in {clean_topic}.",
-        ],
+        objectives=(
+            list(report_objs)
+            if report_objs
+            else [
+                f"O1: Formulate and benchmark existing baseline approaches for {clean_topic} to quantify failure modes.",
+                f"O2: Design and implement a modular {project.domain} architecture tailored to {clean_topic}.",
+                f"O3: Evaluate the proposed system against baselines using quantitative accuracy, robustness, and efficiency metrics.",
+                f"O4: Conduct ablation studies to isolate the contribution of each module in {clean_topic}.",
+            ]
+        ),
         scope_in=[
             f"Controlled experimental evaluation of {clean_topic} within {domain_ctx}",
             "Quantitative comparison against reproducible baselines",
